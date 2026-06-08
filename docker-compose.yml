@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mochius_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mochius_db
+      POSTGRES_USER: mochius_user
+      POSTGRES_PASSWORD: mochius_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mochius_user -d mochius_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: mochius_app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://mochius_user:mochius_password@postgres:5432/mochius_db?schema=public
+      AUTH_SECRET: change-this-production-secret-at-least-32-characters
+      NEXT_PUBLIC_APP_URL: http://localhost:3001
+      COOKIE_SECURE: "false"
+    ports:
+      - "3001:3000"
+    volumes:
+      - product_uploads:/app/public/uploads/products
+
+volumes:
+  postgres_data:
+  product_uploads:

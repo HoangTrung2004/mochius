@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.codex
+npm-debug.log
+Dockerfile
+docker-compose.yml
+.env
+public/uploads/products/*
+!public/uploads/products/.gitkeep

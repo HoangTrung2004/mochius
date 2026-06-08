@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+dist
+coverage
+.env*
+!.env.example
+*.log
+dev-server.err
+dev-server.log
+public/uploads/products/*
+!public/uploads/products/.gitkeep
+.DS_Store
+Thumbs.db
+.codex/
