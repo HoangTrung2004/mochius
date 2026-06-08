@@ -6,6 +6,7 @@ import {
   useReactTable,
   type ColumnDef
 } from "@tanstack/react-table";
+import { useMemo } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface DataTableProps<TData extends object> {
@@ -19,9 +20,29 @@ export function DataTable<TData extends object>({
   data,
   emptyText = "Không có dữ liệu"
 }: DataTableProps<TData>) {
+  const tableColumns = useMemo(
+    () =>
+      columns.map((column, index) => {
+        const columnMeta = column as ColumnDef<TData> & {
+          accessorKey?: string | number | symbol;
+          id?: string;
+        };
+
+        if (columnMeta.id || columnMeta.accessorKey) {
+          return column;
+        }
+
+        return {
+          ...column,
+          id: `column_${index}`
+        };
+      }),
+    [columns]
+  );
+
   const table = useReactTable({
     data,
-    columns,
+    columns: tableColumns,
     getCoreRowModel: getCoreRowModel()
   });
 
