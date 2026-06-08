@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import { SupplierRepository } from "@/repositories/supplier.repository";
 import { supplierToDto } from "@/services/mappers";
 import { supplierSchema, type SupplierInput } from "@/validations/supplier";
@@ -13,7 +14,7 @@ export class SupplierService {
   async create(input: SupplierInput) {
     const data = supplierSchema.parse(input);
     const supplier = await this.supplierRepository.create({
-      code: data.code,
+      code: data.code ?? (await this.generateSupplierCode()),
       name: data.name,
       phone: data.phone ?? null,
       email: data.email ?? null,
@@ -26,7 +27,7 @@ export class SupplierService {
   async update(id: string, input: SupplierInput) {
     const data = supplierSchema.parse(input);
     const supplier = await this.supplierRepository.update(id, {
-      code: data.code,
+      ...(data.code ? { code: data.code } : {}),
       name: data.name,
       phone: data.phone ?? null,
       email: data.email ?? null,
@@ -38,5 +39,18 @@ export class SupplierService {
 
   async delete(id: string) {
     await this.supplierRepository.delete(id);
+  }
+
+  private async generateSupplierCode() {
+    const suppliers = await prisma.supplier.findMany({
+      select: { code: true }
+    });
+    const nextNumber =
+      suppliers.reduce((max, supplier) => {
+        const match = /^NCC-(\d+)$/.exec(supplier.code);
+        return match ? Math.max(max, Number(match[1])) : max;
+      }, 0) + 1;
+
+    return `NCC-${String(nextNumber).padStart(6, "0")}`;
   }
 }

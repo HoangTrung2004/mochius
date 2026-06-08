@@ -1,10 +1,8 @@
 import { z } from "zod";
-import { optionalText, requiredString } from "@/validations/common";
+import { requiredString } from "@/validations/common";
 
 export const categorySchema = z.object({
-  name: requiredString("Tên danh mục"),
-  slug: optionalText,
-  description: optionalText
+  name: requiredString("Ten danh muc")
 });
 
 export type CategoryInput = z.infer<typeof categorySchema>;

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { numericString, optionalText, requiredString } from "@/validations/common";
 
 export const productSchema = z.object({
-  sku: requiredString("SKU"),
+  sku: optionalText,
   barcode: optionalText,
   name: requiredString("Tên sản phẩm"),
   description: optionalText,

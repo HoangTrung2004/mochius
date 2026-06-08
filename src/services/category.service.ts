@@ -15,8 +15,8 @@ export class CategoryService {
     const data = categorySchema.parse(input);
     const category = await this.categoryRepository.create({
       name: data.name,
-      slug: data.slug ? slugify(data.slug) : slugify(data.name),
-      description: data.description ?? null
+      slug: slugify(data.name),
+      description: null
     });
     return categoryToDto(category);
   }
@@ -25,8 +25,8 @@ export class CategoryService {
     const data = categorySchema.parse(input);
     const category = await this.categoryRepository.update(id, {
       name: data.name,
-      slug: data.slug ? slugify(data.slug) : slugify(data.name),
-      description: data.description ?? null
+      slug: slugify(data.name),
+      description: null
     });
     return categoryToDto(category);
   }

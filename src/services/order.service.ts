@@ -15,15 +15,12 @@ export class OrderService {
 
   async create(input: OrderInput) {
     const data = orderSchema.parse(input);
-    const itemTotal = data.items.reduce(
-      (sum, item) => sum + Number(item.quantity) * Number(item.unitPrice),
-      0
-    );
-    const totalAmount = itemTotal + data.shippingFee - data.platformFee;
 
     const order = await prisma.$transaction(async (tx) => {
       const orderRepository = new OrderRepository(tx);
       const inventoryRepository = new InventoryRepository(tx);
+
+      const pricedItems = [];
 
       for (const item of data.items) {
         const product = await tx.product.findUniqueOrThrow({
@@ -31,9 +28,27 @@ export class OrderService {
         });
 
         if (product.stock < item.quantity) {
-          throw new Error(`Sản phẩm ${product.name} không đủ tồn kho`);
+          throw new Error(`San pham ${product.name} khong du ton kho`);
         }
+
+        const unitPrice =
+          data.orderSource === "OFFLINE" || !item.unitPrice
+            ? Number(product.sellingPrice)
+            : Number(item.unitPrice);
+
+        pricedItems.push({
+          productId: item.productId,
+          productName: product.name,
+          quantity: item.quantity,
+          unitPrice,
+          total: item.quantity * unitPrice
+        });
       }
+
+      const itemTotal = pricedItems.reduce((sum, item) => sum + item.total, 0);
+      const shippingFee = data.orderSource === "OFFLINE" ? 0 : data.shippingFee;
+      const platformFee = data.orderSource === "OFFLINE" ? 0 : data.platformFee;
+      const totalAmount = itemTotal + shippingFee - platformFee;
 
       const createdOrder = await orderRepository.create({
         orderCode: data.orderCode,
@@ -41,21 +56,21 @@ export class OrderService {
         customerName: data.customerName ?? null,
         customerPhone: data.customerPhone ?? null,
         customerAddress: data.customerAddress ?? null,
-        shippingFee: data.shippingFee,
-        platformFee: data.platformFee,
+        shippingFee,
+        platformFee,
         status: data.status,
         totalAmount,
         items: {
-          create: data.items.map((item) => ({
+          create: pricedItems.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
-            total: item.quantity * item.unitPrice
+            total: item.total
           }))
         }
       });
 
-      for (const item of data.items) {
+      for (const item of pricedItems) {
         const product = await tx.product.findUniqueOrThrow({
           where: { id: item.productId }
         });
@@ -73,7 +88,7 @@ export class OrderService {
           quantity: item.quantity,
           beforeStock,
           afterStock,
-          note: `Xuất kho đơn ${data.orderCode}`
+          note: `Xuat kho don ${data.orderCode}`
         });
       }
 

@@ -5,6 +5,14 @@ import { productToDto } from "@/services/mappers";
 import type { ProductStatus } from "@/types/entities";
 import { productSchema, type ProductInput } from "@/validations/product";
 
+function makeProductDatePart(date = new Date()) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0")
+  ].join("");
+}
+
 export class ProductService {
   constructor(private readonly productRepository = new ProductRepository()) {}
 
@@ -23,9 +31,10 @@ export class ProductService {
 
   async create(input: ProductInput) {
     const data = productSchema.parse(input);
+    const codes = await this.generateProductCodes();
     const product = await this.productRepository.create({
-      sku: data.sku,
-      barcode: data.barcode ?? null,
+      sku: data.sku ?? codes.sku,
+      barcode: data.barcode ?? codes.barcode,
       name: data.name,
       description: data.description ?? null,
       categoryId: data.categoryId ?? null,
@@ -40,9 +49,10 @@ export class ProductService {
 
   async update(id: string, input: ProductInput) {
     const data = productSchema.parse(input);
+    await this.getById(id);
     const product = await this.productRepository.update(id, {
-      sku: data.sku,
-      barcode: data.barcode ?? null,
+      ...(data.sku ? { sku: data.sku } : {}),
+      ...(data.barcode ? { barcode: data.barcode } : {}),
       name: data.name,
       description: data.description ?? null,
       categoryId: data.categoryId ?? null,
@@ -53,6 +63,28 @@ export class ProductService {
       status: data.status
     });
     return productToDto(product);
+  }
+
+  private async generateProductCodes() {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const timestamp = Date.now();
+      const random = Math.floor(Math.random() * 900 + 100);
+      const sku = `MC-${makeProductDatePart()}-${String(timestamp).slice(-6)}${random}`;
+      const barcode = `${timestamp}${random}`;
+
+      const existingProduct = await prisma.product.findFirst({
+        where: {
+          OR: [{ sku }, { barcode }]
+        },
+        select: { id: true }
+      });
+
+      if (!existingProduct) {
+        return { sku, barcode };
+      }
+    }
+
+    throw new Error("Khong the tao SKU/Barcode tu dong, vui long thu lai");
   }
 
   async delete(id: string) {
