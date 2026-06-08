@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { deleteProductImageFile, saveProductImage } from "@/lib/upload";
+import { InventoryRepository } from "@/repositories/inventory.repository";
 import { ProductRepository } from "@/repositories/product.repository";
 import { productToDto } from "@/services/mappers";
 import type { ProductStatus } from "@/types/entities";
@@ -32,36 +33,80 @@ export class ProductService {
   async create(input: ProductInput) {
     const data = productSchema.parse(input);
     const codes = await this.generateProductCodes();
-    const product = await this.productRepository.create({
-      sku: data.sku ?? codes.sku,
-      barcode: data.barcode ?? codes.barcode,
-      name: data.name,
-      description: data.description ?? null,
-      categoryId: data.categoryId ?? null,
-      costPrice: data.costPrice,
-      sellingPrice: data.sellingPrice,
-      stock: data.stock,
-      minStock: data.minStock,
-      status: data.status
+
+    const product = await prisma.$transaction(async (tx) => {
+      const productRepository = new ProductRepository(tx);
+      const inventoryRepository = new InventoryRepository(tx);
+
+      const createdProduct = await productRepository.create({
+        sku: data.sku ?? codes.sku,
+        barcode: data.barcode ?? codes.barcode,
+        name: data.name,
+        description: data.description ?? null,
+        categoryId: data.categoryId ?? null,
+        costPrice: data.costPrice,
+        sellingPrice: data.sellingPrice,
+        stock: data.stock,
+        minStock: data.minStock,
+        status: data.status
+      });
+
+      if (createdProduct.stock > 0) {
+        await inventoryRepository.create({
+          productId: createdProduct.id,
+          type: "ADJUSTMENT",
+          quantity: createdProduct.stock,
+          beforeStock: 0,
+          afterStock: createdProduct.stock,
+          note: "Tạo sản phẩm với tồn kho ban đầu"
+        });
+      }
+
+      return createdProduct;
     });
+
     return productToDto(product);
   }
 
   async update(id: string, input: ProductInput) {
     const data = productSchema.parse(input);
-    await this.getById(id);
-    const product = await this.productRepository.update(id, {
-      ...(data.sku ? { sku: data.sku } : {}),
-      ...(data.barcode ? { barcode: data.barcode } : {}),
-      name: data.name,
-      description: data.description ?? null,
-      categoryId: data.categoryId ?? null,
-      costPrice: data.costPrice,
-      sellingPrice: data.sellingPrice,
-      stock: data.stock,
-      minStock: data.minStock,
-      status: data.status
+
+    const product = await prisma.$transaction(async (tx) => {
+      const productRepository = new ProductRepository(tx);
+      const inventoryRepository = new InventoryRepository(tx);
+      const currentProduct = await productRepository.findById(id);
+
+      if (!currentProduct) {
+        throw new Error("Không tìm thấy sản phẩm");
+      }
+
+      const updatedProduct = await productRepository.update(id, {
+        ...(data.sku ? { sku: data.sku } : {}),
+        ...(data.barcode ? { barcode: data.barcode } : {}),
+        name: data.name,
+        description: data.description ?? null,
+        categoryId: data.categoryId ?? null,
+        costPrice: data.costPrice,
+        sellingPrice: data.sellingPrice,
+        stock: data.stock,
+        minStock: data.minStock,
+        status: data.status
+      });
+
+      if (currentProduct.stock !== data.stock) {
+        await inventoryRepository.create({
+          productId: id,
+          type: "ADJUSTMENT",
+          quantity: data.stock - currentProduct.stock,
+          beforeStock: currentProduct.stock,
+          afterStock: data.stock,
+          note: "Điều chỉnh tồn từ form sản phẩm"
+        });
+      }
+
+      return updatedProduct;
     });
+
     return productToDto(product);
   }
 

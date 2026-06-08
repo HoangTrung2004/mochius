@@ -1,16 +1,21 @@
 import { z } from "zod";
-import { optionalText, positiveInteger, requiredString } from "@/validations/common";
+import {
+  ensureUniqueProducts,
+  optionalText,
+  positiveInteger,
+  requiredString
+} from "@/validations/common";
 
-const moneyValue = z.coerce.number().min(0, "Gia tri khong hop le").optional().default(0);
+const moneyValue = z.coerce.number().min(0, "Giá trị không hợp lệ").optional().default(0);
 
 export const orderItemSchema = z.object({
-  productId: requiredString("San pham"),
-  quantity: positiveInteger("So luong"),
+  productId: requiredString("Sản phẩm"),
+  quantity: positiveInteger("Số lượng"),
   unitPrice: moneyValue
 });
 
 export const orderSchema = z.object({
-  orderCode: requiredString("Ma don"),
+  orderCode: requiredString("Mã đơn"),
   orderSource: z.enum(["OFFLINE", "TIKTOK"]),
   customerName: optionalText,
   customerPhone: optionalText,
@@ -18,7 +23,7 @@ export const orderSchema = z.object({
   shippingFee: moneyValue,
   platformFee: moneyValue,
   status: z.enum(["NEW", "PROCESSING", "COMPLETED", "CANCELLED"]),
-  items: z.array(orderItemSchema).min(1, "Can it nhat mot san pham")
+  items: z.array(orderItemSchema).min(1, "Cần ít nhất một sản phẩm").superRefine(ensureUniqueProducts)
 });
 
 export type OrderFormInput = z.input<typeof orderSchema>;

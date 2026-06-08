@@ -14,6 +14,7 @@ export class StockImportService {
 
   async create(input: StockImportInput) {
     const data = stockImportSchema.parse(input);
+    const code = data.code ?? (await this.generateImportCode());
     const totalAmount = data.items.reduce(
       (sum, item) => sum + Number(item.quantity) * Number(item.unitPrice),
       0
@@ -24,7 +25,7 @@ export class StockImportService {
       const inventoryRepository = new InventoryRepository(tx);
 
       const createdImport = await importRepository.create({
-        code: data.code,
+        code,
         supplierId: data.supplierId,
         importDate: new Date(data.importDate),
         note: data.note ?? null,
@@ -57,7 +58,7 @@ export class StockImportService {
           quantity: item.quantity,
           beforeStock,
           afterStock,
-          note: `Nhập kho ${data.code}`
+          note: `Nhập kho ${code}`
         });
       }
 
@@ -65,5 +66,18 @@ export class StockImportService {
     });
 
     return stockImportToDto(stockImport);
+  }
+
+  private async generateImportCode() {
+    const imports = await prisma.stockImport.findMany({
+      select: { code: true }
+    });
+    const nextNumber =
+      imports.reduce((max, stockImport) => {
+        const match = /^NK-(\d+)$/.exec(stockImport.code);
+        return match ? Math.max(max, Number(match[1])) : max;
+      }, 0) + 1;
+
+    return `NK-${String(nextNumber).padStart(6, "0")}`;
   }
 }

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { numericString, optionalText, positiveInteger, requiredString } from "@/validations/common";
+import {
+  ensureUniqueProducts,
+  numericString,
+  optionalText,
+  positiveInteger,
+  requiredString
+} from "@/validations/common";
 
 export const stockImportItemSchema = z.object({
   productId: requiredString("Sản phẩm"),
@@ -8,11 +14,11 @@ export const stockImportItemSchema = z.object({
 });
 
 export const stockImportSchema = z.object({
-  code: requiredString("Mã phiếu nhập"),
+  code: optionalText,
   supplierId: requiredString("Nhà cung cấp"),
   importDate: requiredString("Ngày nhập"),
   note: optionalText,
-  items: z.array(stockImportItemSchema).min(1, "Cần ít nhất một sản phẩm")
+  items: z.array(stockImportItemSchema).min(1, "Cần ít nhất một sản phẩm").superRefine(ensureUniqueProducts)
 });
 
 export type StockImportInput = z.infer<typeof stockImportSchema>;

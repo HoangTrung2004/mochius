@@ -19,10 +19,6 @@ import { useApiData } from "@/hooks/use-api-data";
 import type { ProductDto, StockImportDto, SupplierDto } from "@/types/entities";
 import { stockImportSchema, type StockImportInput } from "@/validations/stock-import";
 
-function newImportCode() {
-  return `NK-${Date.now()}`;
-}
-
 const emptyItem = {
   productId: "",
   quantity: 1,
@@ -31,6 +27,7 @@ const emptyItem = {
 
 export function StockImportsPage() {
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const importsState = useApiData<StockImportDto[]>("/api/stock-imports");
   const productsState = useApiData<ProductDto[]>("/api/products");
   const suppliersState = useApiData<SupplierDto[]>("/api/suppliers");
@@ -40,7 +37,6 @@ export function StockImportsPage() {
   const form = useForm<StockImportInput>({
     resolver: zodResolver(stockImportSchema),
     defaultValues: {
-      code: newImportCode(),
       supplierId: "",
       importDate: toDateInputValue(new Date()),
       note: "",
@@ -60,24 +56,31 @@ export function StockImportsPage() {
   );
 
   async function submitImport(values: StockImportInput) {
-    await apiClient<StockImportDto>("/api/stock-imports", {
-      method: "POST",
-      body: JSON.stringify(values)
-    });
+    setMessage(null);
+    setError(null);
 
-    setMessage("Đã nhập kho và cập nhật tồn");
-    form.reset({
-      code: newImportCode(),
-      supplierId: "",
-      importDate: toDateInputValue(new Date()),
-      note: "",
-      items: [emptyItem]
-    });
-    await Promise.all([importsState.reload(), productsState.reload()]);
+    try {
+      const stockImport = await apiClient<StockImportDto>("/api/stock-imports", {
+        method: "POST",
+        body: JSON.stringify(values)
+      });
+
+      setMessage(`Đã nhập kho và cập nhật tồn (${stockImport.code})`);
+      form.reset({
+        supplierId: "",
+        importDate: toDateInputValue(new Date()),
+        note: "",
+        items: [emptyItem]
+      });
+      await Promise.all([importsState.reload(), productsState.reload()]);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Không thể tạo phiếu nhập");
+    }
   }
 
   const columns: ColumnDef<StockImportDto>[] = [
     {
+      id: "code",
       header: "Phiếu nhập",
       cell: ({ row }) => (
         <div>
@@ -88,14 +91,17 @@ export function StockImportsPage() {
     },
     { header: "Nhà cung cấp", accessorKey: "supplierName" },
     {
+      id: "items",
       header: "Sản phẩm",
       cell: ({ row }) => row.original.items.length
     },
     {
+      id: "total",
       header: "Tổng tiền",
       cell: ({ row }) => formatCurrency(row.original.totalAmount)
     },
     {
+      id: "note",
       header: "Ghi chú",
       cell: ({ row }) => row.original.note ?? "-"
     }
@@ -107,6 +113,7 @@ export function StockImportsPage() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_430px]">
         <section>
           {importsState.error ? <p className="mb-3 text-sm text-destructive">{importsState.error}</p> : null}
+          {error ? <p className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
           <DataTable columns={columns} data={importsState.data ?? []} />
         </section>
         <Card>
@@ -115,15 +122,9 @@ export function StockImportsPage() {
           </CardHeader>
           <CardContent>
             <form className="space-y-4" onSubmit={form.handleSubmit(submitImport)}>
-              <div className="form-grid">
-                <div className="space-y-2">
-                  <Label>Mã phiếu</Label>
-                  <Input {...form.register("code")} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Ngày nhập</Label>
-                  <Input type="date" {...form.register("importDate")} />
-                </div>
+              <div className="space-y-2">
+                <Label>Ngày nhập</Label>
+                <Input type="date" {...form.register("importDate")} />
               </div>
               <div className="space-y-2">
                 <Label>Nhà cung cấp</Label>
